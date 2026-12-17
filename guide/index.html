@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="SwiftUI プロジェクトの View 階層を可視化・分析する macOS 開発ツール">
+<title>Canopy — 使い方ガイド</title>
+<link rel="icon" href="../icon.png">
+<link rel="alternate" hreflang="ja" href="https://kizzz9.github.io/canopy-support/guide/">
+<link rel="alternate" hreflang="en" href="https://kizzz9.github.io/canopy-support/guide/en/">
+<link rel="alternate" hreflang="fr" href="https://kizzz9.github.io/canopy-support/guide/fr/">
+<link rel="alternate" hreflang="de" href="https://kizzz9.github.io/canopy-support/guide/de/">
+<link rel="alternate" hreflang="es" href="https://kizzz9.github.io/canopy-support/guide/es/">
+<link rel="alternate" hreflang="it" href="https://kizzz9.github.io/canopy-support/guide/it/">
+<style>
+:root {
+  --bg: #F7FAF7; --surface: #FFFFFF; --line: #DCE7DE; --ink: #14261B;
+  --muted: #5E7466; --accent: #1F8A55; --accent-soft: #E3F4EA; --glow: rgba(31,138,85,.18);
+  --hero-from: #0B1F14; --hero-to: #16301F; --hero-ink: #EAF6EE; --hero-muted: #9CC2A6;
+  --hero-accent: #5BE49B; --kbd-bg: #FFFFFF; --kbd-line: #C9D8CC;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0C1A12; --surface: #132619; --line: #24402F; --ink: #EAF6EE;
+    --muted: #94AF9D; --accent: #5BE49B; --accent-soft: #1A3324; --glow: rgba(91,228,155,.14);
+    --kbd-bg: #1A3021; --kbd-line: #2E4A38;
+  }
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  background: var(--bg); color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Segoe UI", sans-serif;
+  line-height: 1.75; -webkit-font-smoothing: antialiased; font-size: 16px;
+}
+a { color: var(--accent); }
+.container { max-width: 920px; margin: 0 auto; padding: 0 24px; }
+
+/* ─ Hero: 左=メッセージ / 右=View ツリーパネル（プロダクトを住まわせる） ─ */
+.hero {
+  background:
+    radial-gradient(ellipse 70% 90% at 75% -10%, rgba(91,228,155,.16), transparent),
+    radial-gradient(ellipse 50% 60% at 10% 110%, rgba(91,228,155,.07), transparent),
+    linear-gradient(160deg, var(--hero-from), var(--hero-to));
+  color: var(--hero-ink); position: relative; overflow: hidden;
+  padding: 84px 24px 72px;
+}
+.hero::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background-image:
+    linear-gradient(rgba(91,228,155,.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(91,228,155,.05) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse 90% 100% at 60% 0%, #000 30%, transparent 78%);
+  -webkit-mask-image: radial-gradient(ellipse 90% 100% at 60% 0%, #000 30%, transparent 78%);
+}
+.hero > * { position: relative; }
+.hero-grid {
+  max-width: 1060px; margin: 0 auto; display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr);
+  gap: 56px; align-items: center;
+}
+.hero-brand { display: flex; align-items: center; gap: 14px; margin-bottom: 26px; }
+.hero-brand img { width: 56px; height: 56px; border-radius: 14px; box-shadow: 0 10px 30px rgba(91,228,155,.3); }
+.hero-brand .wordmark { font-weight: 800; font-size: 1.3em; letter-spacing: -.01em; }
+.hero-brand .page-tag {
+  font-family: var(--mono); font-size: .68em; letter-spacing: .12em; text-transform: uppercase;
+  color: var(--hero-accent); border: 1px solid rgba(91,228,155,.4); border-radius: 999px; padding: 3px 12px;
+}
+.hero h1 { font-size: 2.7em; font-weight: 800; letter-spacing: -.025em; line-height: 1.2; margin-bottom: 16px; text-wrap: balance; }
+.hero p.lede { font-size: 1.08em; color: var(--hero-muted); margin-bottom: 22px; max-width: 34em; }
+.meta-pills { display: flex; gap: 10px; flex-wrap: wrap; }
+.meta-pills span {
+  font-family: var(--mono); font-size: .75em; letter-spacing: .04em;
+  color: var(--hero-accent); border: 1px solid rgba(91,228,155,.35);
+  border-radius: 999px; padding: 4px 14px; background: rgba(91,228,155,.08);
+}
+
+/* View ツリーパネル（アプリの中央ペインを CSS で再現） */
+.treecard {
+  background: #0E211613; background: rgba(7, 18, 12, .72);
+  border: 1px solid rgba(91,228,155,.28); border-radius: 14px;
+  box-shadow: 0 34px 90px rgba(0,0,0,.5), 0 0 70px rgba(91,228,155,.12);
+  font-family: var(--mono); font-size: 13px; overflow: hidden;
+  backdrop-filter: blur(4px);
+}
+.treecard .bar {
+  display: flex; align-items: center; gap: 8px;
+  padding: 11px 14px; border-bottom: 1px solid rgba(91,228,155,.18);
+  color: #9CC2A6; font-size: .85em; letter-spacing: .06em;
+}
+.treecard .bar i { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+.treecard .rows { padding: 12px 16px 16px; line-height: 2.05; white-space: nowrap; overflow-x: auto; }
+.treecard .row { display: flex; align-items: center; gap: 8px; color: #D7EEDD; }
+.treecard .row .guide { color: #3E5C49; }
+.treecard .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.treecard .mod { color: #6E8F7A; font-size: .85em; }
+.treecard .badge {
+  font-size: .72em; font-weight: 700; border-radius: 5px; padding: 1px 7px; line-height: 1.6;
+}
+.treecard .bA { background: #2F9E63; color: #06130C; }
+.treecard .bC { background: #C9A83C; color: #131006; }
+.treecard .bF { background: #D9544A; color: #FFF; }
+.treecard .row.hot { background: rgba(217,84,74,.12); border-radius: 6px; margin: 0 -8px; padding: 0 8px; }
+.treecard .foot {
+  border-top: 1px solid rgba(91,228,155,.18); padding: 10px 16px;
+  color: #5BE49B; font-size: .82em; letter-spacing: .04em;
+}
+@media (max-width: 880px) {
+  .hero-grid { grid-template-columns: 1fr; gap: 36px; }
+  .hero h1 { font-size: 2em; }
+}
+
+/* 言語スイッチャー */
+.langs { position: absolute; top: 18px; right: 20px; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.langs a, .langs b {
+  font-family: var(--mono); font-size: .72em; text-decoration: none; font-weight: 500;
+  padding: 4px 10px; border-radius: 999px; border: 1px solid transparent;
+}
+.langs a { color: var(--hero-muted); }
+.langs a:hover { color: var(--hero-ink); border-color: rgba(91,228,155,.4); }
+.langs b { color: #0B1F14; background: var(--hero-accent); }
+
+/* ─ セクション ─ */
+.section { padding: 64px 0 8px; }
+.section:last-of-type { padding-bottom: 64px; }
+.eyebrow {
+  font-family: var(--mono); font-size: .74em; font-weight: 600; letter-spacing: .16em;
+  text-transform: uppercase; color: var(--accent); display: block; margin-bottom: 10px;
+}
+.section h2 { font-size: 1.65em; font-weight: 800; letter-spacing: -.01em; margin-bottom: 6px; text-wrap: balance; }
+.section p.sub { color: var(--muted); margin-bottom: 30px; }
+
+/* カード */
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; }
+.card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+  padding: 24px; transition: border-color .2s, box-shadow .2s, transform .2s;
+}
+.card:hover { border-color: var(--accent); box-shadow: 0 10px 32px var(--glow); transform: translateY(-2px); }
+.card .emoji { font-size: 30px; display: block; margin-bottom: 12px; }
+.card h3 { font-size: 1.02em; font-weight: 700; margin-bottom: 6px; }
+.card p { color: var(--muted); font-size: .92em; }
+.card a { font-weight: 600; text-decoration: none; }
+.card a:hover { text-decoration: underline; }
+
+/* CTA バナー */
+.cta {
+  display: flex; align-items: center; gap: 22px; flex-wrap: wrap;
+  background: linear-gradient(135deg, var(--hero-from), var(--hero-to));
+  border: 1px solid rgba(91,228,155,.3); border-radius: 16px; padding: 30px;
+  color: var(--hero-ink);
+}
+.cta .emoji { font-size: 42px; }
+.cta h3 { font-weight: 800; font-size: 1.15em; margin-bottom: 4px; }
+.cta p { color: var(--hero-muted); font-size: .93em; margin-bottom: 14px; }
+.cta .btn {
+  display: inline-block; background: var(--hero-accent); color: #0B1F14;
+  font-weight: 700; font-size: .9em; text-decoration: none;
+  padding: 10px 26px; border-radius: 10px; box-shadow: 0 4px 18px rgba(91,228,155,.35);
+}
+.cta .btn:hover { filter: brightness(1.08); }
+
+/* FAQ */
+details {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  padding: 0 22px; margin-bottom: 12px;
+}
+details[open] { border-color: var(--accent); }
+summary {
+  cursor: pointer; font-weight: 700; font-size: .98em; padding: 18px 0; list-style: none;
+  display: flex; align-items: center; gap: 12px;
+}
+summary::before { content: "▸"; color: var(--accent); font-size: .9em; transition: transform .2s; }
+details[open] summary::before { transform: rotate(90deg); }
+summary::-webkit-details-marker { display: none; }
+details .a { color: var(--muted); font-size: .93em; padding: 0 0 18px 24px; }
+
+/* ステップ（ガイド） */
+.steps { display: grid; gap: 14px; }
+.step { display: grid; grid-template-columns: 44px 1fr; gap: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
+.step .n {
+  font-family: var(--mono); font-weight: 700; font-size: 1.2em; color: var(--accent);
+  width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 12px;
+  display: flex; align-items: center; justify-content: center; background: var(--accent-soft);
+}
+.step h3 { font-size: 1em; font-weight: 700; margin-bottom: 4px; }
+.step p { color: var(--muted); font-size: .92em; }
+.step .shot { margin: 14px 0 0; }
+.step .shot img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; }
+
+/* Tip コールアウト */
+.tip { border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 0 12px 12px 0; padding: 14px 20px; margin-top: 20px; font-size: .93em; }
+.tip b { color: var(--accent); font-family: var(--mono); font-size: .85em; letter-spacing: .08em; margin-right: 8px; }
+
+/* 凡例ドット */
+.legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; }
+.legend .row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; font-size: .9em; }
+.legend .dot { width: 11px; height: 11px; border-radius: 50%; flex-shrink: 0; align-self: center; }
+.legend .k { font-family: var(--mono); font-size: .92em; color: var(--accent); flex-shrink: 0; }
+.legend .row span:last-child { color: var(--muted); }
+
+/* ショートカット keycaps */
+.keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
+.keys .row { display: flex; justify-content: space-between; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; font-size: .92em; }
+kbd {
+  font-family: var(--mono); font-size: .85em; font-weight: 600;
+  background: var(--kbd-bg); border: 1px solid var(--kbd-line); border-bottom-width: 2.5px;
+  border-radius: 6px; padding: 3px 9px; margin-left: 4px; white-space: nowrap;
+}
+
+/* CLI コードブロック */
+pre.term {
+  background: #0B1F14; color: #C8EAD3; border: 1px solid rgba(91,228,155,.25);
+  border-radius: 12px; padding: 22px 24px; overflow-x: auto;
+  font-family: var(--mono); font-size: .88em; line-height: 1.9;
+}
+pre.term .c { color: #6E8F7A; }
+pre.term .p { color: #5BE49B; user-select: none; }
+
+/* ガイド誘導カード（中身のプレビュー付き） */
+.cta .chips { display: flex; gap: 8px; flex-wrap: wrap; margin: 2px 0 16px; }
+.cta .chips span {
+  font-family: var(--mono); font-size: .72em; letter-spacing: .05em;
+  color: var(--hero-accent); border: 1px solid rgba(91,228,155,.3);
+  border-radius: 6px; padding: 3px 10px; background: rgba(91,228,155,.06);
+}
+
+/* お問い合わせカード: 用途別カラーストライプ + mono タグ */
+.card { position: relative; overflow: hidden; }
+.card .tag {
+  display: inline-block; font-family: var(--mono); font-size: .68em; font-weight: 700;
+  letter-spacing: .12em; border-radius: 6px; padding: 3px 10px; margin-bottom: 14px;
+}
+.card.t-bug::before, .card.t-idea::before, .card.t-q::before {
+  content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+}
+.card.t-bug::before { background: #D9544A; }
+.card.t-bug .tag { background: rgba(217,84,74,.14); color: #E0766D; }
+.card.t-idea::before { background: var(--accent); }
+.card.t-idea .tag { background: var(--accent-soft); color: var(--accent); }
+.card.t-q::before { background: #48A8D8; }
+.card.t-q .tag { background: rgba(72,168,216,.14); color: #5FB6E0; }
+
+/* FAQ 採番 */
+summary .qn { font-family: var(--mono); font-size: .8em; color: var(--accent); font-weight: 600; min-width: 34px; }
+
+/* プライバシー監査カード（Canopy 風セルフオーディット） */
+.audit {
+  display: grid; grid-template-columns: 170px 1fr; gap: 34px; align-items: center;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 34px;
+}
+.audit .ringwrap { text-align: center; }
+.audit .ring {
+  width: 140px; height: 140px; border-radius: 50%; margin: 0 auto 12px;
+  background: conic-gradient(var(--accent) 0turn 1turn);
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 0 44px var(--glow);
+}
+.audit .ring .inner {
+  width: 116px; height: 116px; border-radius: 50%; background: var(--surface);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+.audit .ring .grade { font-weight: 900; font-size: 44px; color: var(--accent); line-height: 1; }
+.audit .ring .score { font-family: var(--mono); font-size: .72em; color: var(--muted); margin-top: 4px; }
+.audit .ringwrap .label { font-family: var(--mono); font-size: .7em; letter-spacing: .14em; color: var(--muted); text-transform: uppercase; }
+.audit .crow { display: grid; grid-template-columns: 110px 1fr; gap: 16px; padding: 13px 0; border-bottom: 1px solid var(--line); align-items: baseline; }
+.audit .crow:last-child { border-bottom: none; }
+.audit .st {
+  font-family: var(--mono); font-size: .7em; font-weight: 700; letter-spacing: .08em;
+  color: var(--accent); background: var(--accent-soft); border-radius: 6px;
+  padding: 3px 0; text-align: center;
+}
+.audit .crow h3 { font-size: .98em; font-weight: 700; margin-bottom: 2px; }
+.audit .crow p { color: var(--muted); font-size: .88em; margin: 0; }
+@media (max-width: 720px) { .audit { grid-template-columns: 1fr; } }
+
+/* サイトナビ */
+.site-nav {
+  background: var(--bg); border-bottom: 1px solid var(--line);
+  padding: 0 24px; display: flex; align-items: stretch; gap: 0;
+  font-size: .88em; position: sticky; top: 0; z-index: 100;
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 1px 4px rgba(0,0,0,.08);
+}
+.site-nav .brand {
+  display: flex; align-items: center; gap: 8px; font-weight: 700;
+  text-decoration: none; color: var(--ink); padding: 10px 0; margin-right: 24px;
+}
+.site-nav .brand img { width: 22px; height: 22px; border-radius: 5px; }
+.site-nav .sep { display: none; }
+.site-nav a.nav-link {
+  text-decoration: none; color: var(--muted); font-weight: 500;
+  padding: 10px 14px; border-bottom: 2px solid transparent; transition: color .15s, border-color .15s;
+}
+.site-nav a.nav-link:hover { color: var(--ink); border-bottom-color: var(--line); }
+.site-nav a.nav-link.active { color: var(--accent); font-weight: 700; border-bottom-color: var(--accent); }
+
+/* フッター */
+footer { border-top: 1px solid var(--line); padding: 34px 24px; text-align: center; color: var(--muted); font-size: .85em; }
+footer nav { margin-bottom: 8px; display: flex; gap: 20px; justify-content: center; flex-wrap: wrap; }
+footer a { text-decoration: none; font-weight: 500; }
+footer a:hover { text-decoration: underline; }
+footer .more { margin-top: 6px; font-size: .9em; }
+
+/* ガイド目次 */
+.toc { display: flex; gap: 6px 16px; flex-wrap: wrap; margin-top: 22px; }
+.toc a {
+  font-size: .88em; color: var(--hero-muted); text-decoration: none;
+  padding: 2px 0; border-bottom: 1px dashed rgba(91,228,155,.4); transition: color .15s, border-color .15s;
+}
+.toc a:hover { color: var(--hero-accent); border-bottom-style: solid; border-bottom-color: var(--hero-accent); }
+.toc a::before { content: "# "; font-family: var(--mono); font-size: .85em; color: rgba(91,228,155,.5); }
+@media (max-width: 640px) { .hero h1 { font-size: 1.8em; } .langs { position: static; justify-content: center; margin-bottom: 18px; } }
+
+/* お問い合わせフォーム */
+.form-card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 26px; }
+.field { margin-bottom: 15px; }
+.field label { display: block; font-size: .82em; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
+.field .req { color: var(--accent); margin-left: 8px; font-size: .72em; font-family: var(--mono); letter-spacing: .06em; }
+.field input, .field textarea {
+  width: 100%; background: var(--bg); border: 1px solid var(--line);
+  border-radius: 9px; padding: 11px 13px; font: inherit; font-size: .95em; color: var(--ink);
+}
+.field input:focus, .field textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--glow); }
+.field textarea { min-height: 150px; resize: vertical; }
+.hp { position: absolute; left: -5000px; width: 1px; height: 1px; opacity: 0; }
+.submit {
+  display: inline-block; background: var(--accent); color: var(--surface);
+  border: none; border-radius: 10px; padding: 12px 30px;
+  font: inherit; font-size: .95em; font-weight: 700; cursor: pointer; transition: filter .15s;
+}
+.submit:hover { filter: brightness(1.08); }
+.submit:disabled { opacity: .55; cursor: default; }
+.form-status { display: inline-block; margin-left: 14px; font-size: .9em; color: var(--accent); }
+.form-status.err { color: #D9544A; }
+.form-note { margin-top: 16px; font-size: .88em; color: var(--muted); }
+.cf-turnstile { margin-top: 4px; }
+</style>
+</head>
+<body><nav class="site-nav"><a class="brand" href="../"><img src="../icon.png" alt="">Canopy</a><a href="../" class="nav-link">サポート</a><a href="../guide/" class="nav-link active">ユーザーガイド</a></nav>
+<header class="hero">
+<div class="langs"><b>日本語</b><a href="../en/">English</a><a href="../fr/">Français</a><a href="../de/">Deutsch</a><a href="../es/">Español</a><a href="../it/">Italiano</a></div>
+<div class="hero-grid">
+<div>
+  <div class="hero-brand"><img src="../icon.png" alt="Canopy"><span class="wordmark">Canopy</span><span class="page-tag">User Guide</span></div>
+  <h1>Canopy 使い方ガイド</h1>
+  <p class="lede">SwiftUI プロジェクトの View 階層を可視化・分析する macOS 開発ツール</p>
+  <div class="meta-pills"><span>macOS 15.0+</span><span>読み取り専用</span><span>完全オフライン</span></div>
+<nav class="toc"><a href="#start">はじめに</a><a href="#rerender">作り直しの範囲</a><a href="#features">機能一覧</a><a href="#panels">パネル操作</a><a href="#legend">凡例</a><a href="#shortcuts">ショートカット</a><a href="#export">エクスポート</a><a href="#cli">CLI</a></nav>
+</div>
+<div class="treecard" aria-hidden="true">
+<div class="bar"><i style="background:#FF5F57"></i><i style="background:#FEBC2E"></i><i style="background:#28C840"></i>&nbsp;View Tree — MyApp</div>
+<div class="rows">
+<div class="row"><span class="dot" style="background:#54A0FF"></span>ContentView <span class="mod">body</span><span class="badge bA">A</span></div>
+<div class="row"><span class="guide">├</span><span class="dot" style="background:#FFA45B"></span>NavigationStack <span class="mod">.navigationTitle</span></div>
+<div class="row hot"><span class="guide">│&nbsp;&nbsp;├</span><span class="dot" style="background:#54A0FF"></span>SettingsView <span class="mod">81 nodes · depth 6</span><span class="badge bF">F</span></div>
+<div class="row"><span class="guide">│&nbsp;&nbsp;│&nbsp;&nbsp;├</span><span class="dot" style="background:#48D8E0"></span>Form <span class="mod">×6 Section</span></div>
+<div class="row"><span class="guide">│&nbsp;&nbsp;│&nbsp;&nbsp;└</span><span class="dot" style="background:#5BE49B"></span>Toggle <span class="mod">×12 · @State 11</span></div>
+<div class="row"><span class="guide">│&nbsp;&nbsp;└</span><span class="dot" style="background:#54A0FF"></span>DashboardView <span class="mod">14 nodes</span><span class="badge bA">A</span></div>
+<div class="row"><span class="guide">└</span><span class="dot" style="background:#54A0FF"></span>DetailView <span class="mod">22 nodes</span><span class="badge bC">C</span></div>
+</div>
+<div class="foot">✓ 151 files parsed · 1 file needs splitting</div>
+</div>
+</div>
+</header>
+<main class="container">
+<section class="section" id="start">
+<span class="eyebrow">Getting Started</span>
+<h2>はじめに</h2>
+<p class="sub">3ステップで SwiftUI プロジェクトを解析できます</p>
+<div class="steps">
+<div class="step"><div class="n">1</div><div><h3>フォルダを開く</h3><p><kbd>⌘ O</kbd> でプロジェクトフォルダを選択します。Canopy が .swift ファイルを自動検出し、AST 解析を開始します。</p></div></div>
+<div class="step"><div class="n">2</div><div><h3>View ツリーを探索</h3><p>左パネルにファイル一覧、中央に View ツリーが表示されます。ノードをクリックすると、右パネルにソースコードがハイライト表示されます。</p></div></div>
+<div class="step"><div class="n">3</div><div><h3>品質を分析</h3><p>下部パネルで品質スコア・依存グラフ・統計情報を確認できます。各 View のグレードバッジをクリックすると、複雑度の内訳が表示されます。</p></div></div>
+</div>
+<div class="tip"><b>TIP</b>Canopy は読み取り専用です。プロジェクトのコードを変更・削除することは一切ありません。安心して使えます。</div>
+</section>
+<section class="section" id="rerender">
+<span class="eyebrow">Re-creation scope</span>
+<h2>作り直しの範囲</h2>
+<p class="sub">状態が変わったとき、どの View が作り直されるかをコードから見積もります（2.2.0 から）</p>
+<div class="steps">
+<div class="step"><div class="n">1</div><div><h3>警告一覧で大きい状態を見る</h3><p>品質タブの <b>警告一覧</b> に「作り直しが大きい状態」が上位 3 件出ます。数字は、その状態が変わったときに、いまの画面で作り直すノードの数です。「範囲を見る」で詳しく開きます。</p><figure class="shot"><img src="img/rerender-ja-1.png" alt="警告一覧の「作り直しが大きい状態」のカード" loading="lazy"></figure></div></div>
+<div class="step"><div class="n">2</div><div><h3>範囲と直し方を見る</h3><p><b>Health Metrics</b> で View を選ぶと、右に「作り直しの範囲」が出ます。状態ごとに、必ず作り直す View と作り直すことがある View、その量を出します。量が減ると見積もれた書き換えは「直し方の提案」に前後の量つきで並び、「AI に依頼」で英語の依頼文をコピーできます（Claude Code・Codex・Xcode のアシスタントに貼れます）。</p><figure class="shot"><img src="img/rerender-ja-2.png" alt="作り直しの範囲と直し方の提案" loading="lazy"></figure></div></div>
+<div class="step"><div class="n">3</div><div><h3>ツリーからも開く</h3><p>View ツリーの行に出る ⟲ の数字（その View の状態が変わったときに作り直す量）を押しても、同じ範囲が開きます。</p></div></div>
+</div>
+<div class="tip"><b>TIP</b>量はノードの数で、描画の時間ではありません。提案は見積もりの上で量が減るものだけです。動きが変わりうるもの（移した状態の寿命など）には注意書きが付きます。直したら実機で確かめてください。</div>
+</section>
+<section class="section" id="features">
+<span class="eyebrow">Features</span>
+<h2>主な機能</h2>
+<p class="sub">Canopy が提供するインスペクション機能</p>
+<div class="grid">
+<div class="card"><span class="emoji">🌲</span><h3>View ツリー表示</h3><p>SwiftUI の View 階層をツリー構造で可視化。ネストされた View、@ViewBuilder、extension 内の View 関数も検出します。</p></div>
+<div class="card"><span class="emoji">📊</span><h3>品質分析</h3><p>各 View に A〜F のグレードを付与。複雑度・ネスト深度・State 数・Body Weight・Modifier 順序を評価します。</p></div>
+<div class="card"><span class="emoji">🔗</span><h3>依存グラフ</h3><p>View 間の依存関係を可視化。循環参照の検出、孤立 View の発見、State→Binding フローの追跡ができます。</p></div>
+<div class="card"><span class="emoji">🔍</span><h3>State 監査</h3><p>@State / @Binding / @Environment / @Observable のプロパティを検出し、private 修飾子の欠落や過剰な State を警告します。</p></div>
+<div class="card"><span class="emoji">🎨</span><h3>シンタックスハイライト</h3><p>Swift コードを色分け表示。View ノードに対応する行をハイライトし、コードクリックでツリーを逆引きします。</p></div>
+<div class="card"><span class="emoji">🔨</span><h3>Xcode 連携</h3><p>ハンマーアイコンをクリックすると、対応する行で Xcode を直接開きます（xed --line）。</p></div>
+<div class="card"><span class="emoji">📐</span><h3>アーキテクチャルール</h3><p>.canopy-rules.json でカスタムルールを定義。命名規則・State 上限・ネスト深度制限などをチームで共有できます。</p></div>
+<div class="card"><span class="emoji">🧩</span><h3>プラグイン</h3><p>カスタムルール・エクスポーター・アナライザーをプラグインとして追加可能。カタログから選んでインストールできます。</p></div>
+</div>
+</section>
+<section class="section" id="panels">
+<span class="eyebrow">Interface</span>
+<h2>パネル操作</h2>
+<p class="sub">3ペイン + ボトムパネルの構成</p>
+<div class="grid">
+<div class="card"><span class="emoji">📁</span><h3>左: ファイルリスト</h3><p>解析対象の Swift ファイル一覧。各ファイルにグレードバッジが付きます。クリックで選択。</p></div>
+<div class="card"><span class="emoji">🌿</span><h3>中央: View ツリー</h3><p>View の階層構造。パンくずリスト、Peek Body（body プレビュー）、Code Vision メトリクスを表示。</p></div>
+<div class="card"><span class="emoji">📝</span><h3>右: ソースコード</h3><p>行番号付きコード表示。行ドラッグで範囲選択 → ⌘C でコピー。コードクリックでツリー逆引き。</p></div>
+<div class="card"><span class="emoji">📈</span><h3>下: 分析パネル</h3><p>品質・依存・統計の3タブ切替。リサイズ・折りたたみ可能。グレードバッジクリックで内訳ポップオーバー。</p></div>
+</div>
+</section>
+<section class="section" id="legend">
+<span class="eyebrow">Legend</span>
+<h2>アイコン・バッジ凡例</h2>
+<p class="sub">ツリーとファイル一覧に表示される各要素の意味</p>
+<h3 style="margin-bottom:12px;font-size:1.02em">ノードアイコンの色</h3>
+<div class="legend">
+<div class="row"><span class="dot" style="background:#54A0FF"></span><span class="k">青</span><span>レイアウト — VStack / HStack / ZStack</span></div>
+<div class="row"><span class="dot" style="background:#5BE49B"></span><span class="k">緑</span><span>インタラクション — Button / Toggle / Picker</span></div>
+<div class="row"><span class="dot" style="background:#B98AF5"></span><span class="k">紫</span><span>メディア — Image</span></div>
+<div class="row"><span class="dot" style="background:#FFA45B"></span><span class="k">オレンジ</span><span>ナビゲーション — NavigationStack / TabView</span></div>
+<div class="row"><span class="dot" style="background:#48D8E0"></span><span class="k">シアン</span><span>リスト系 — List / ForEach / ScrollView</span></div>
+<div class="row"><span class="dot" style="background:#F5D76E"></span><span class="k">黄</span><span>条件分岐 — if / switch</span></div>
+<div class="row"><span class="dot" style="background:#8A9A8E"></span><span class="k">グレー</span><span>区切り — Divider / Spacer</span></div>
+</div>
+<h3 style="margin:26px 0 12px;font-size:1.02em">バッジ・マーカー</h3>
+<div class="legend">
+<div class="row"><span class="k">[H] [V] [Z] [S] [L] [F] [G]</span><span>レイアウトバッジ — HStack / VStack / ZStack / ScrollView / List / Form / Grid</span></div>
+<div class="row"><span class="k">3</span><span>Modifier 数バッジ — そのノードの .modifier の数</span></div>
+<div class="row"><span class="k">👁</span><span>Peek Body — 右クリックで body を展開プレビュー</span></div>
+<div class="row"><span class="k">L42</span><span>行番号 — ソースコード上の行位置</span></div>
+<div class="row"><span class="k">NOW</span><span>1時間以内に更新（ファイル一覧に表示）</span></div>
+<div class="row"><span class="k">TODAY</span><span>24時間以内に更新（ファイル一覧に表示）</span></div>
+<div class="row"><span class="k">A〜F</span><span>グレードバッジ — クリックで複雑度の内訳を表示</span></div>
+</div>
+</section>
+<section class="section" id="shortcuts">
+<span class="eyebrow">Shortcuts</span>
+<h2>キーボードショートカット</h2>
+<p class="sub">よく使う操作をすばやく実行</p>
+<div class="keys">
+<div class="row"><span>フォルダを開く</span><span><kbd>⌘ O</kbd></span></div>
+<div class="row"><span>リロード</span><span><kbd>⌘ R</kbd></span></div>
+<div class="row"><span>Quick Open</span><span><kbd>⌘ P</kbd></span></div>
+<div class="row"><span>ファイル内検索</span><span><kbd>⌘ F</kbd></span></div>
+<div class="row"><span>全体検索</span><span><kbd>⇧ ⌘ F</kbd></span></div>
+<div class="row"><span>行にジャンプ</span><span><kbd>⌘ L</kbd></span></div>
+<div class="row"><span>品質パネル</span><span><kbd>⇧ ⌘ I</kbd></span></div>
+<div class="row"><span>依存パネル</span><span><kbd>⇧ ⌘ G</kbd></span></div>
+<div class="row"><span>ツリー全展開</span><span><kbd>⇧ ⌘ E</kbd></span></div>
+<div class="row"><span>ツリー全折りたたみ</span><span><kbd>⇧ ⌘ W</kbd></span></div>
+<div class="row"><span>フォント拡大</span><span><kbd>⌘ +</kbd></span></div>
+<div class="row"><span>フォント縮小</span><span><kbd>⌘ −</kbd></span></div>
+<div class="row"><span>ヘルプ</span><span><kbd>⌘ /</kbd></span></div>
+<div class="row"><span>フォントリセット</span><span><kbd>⌘ 0</kbd></span></div>
+</div>
+</section>
+<section class="section" id="export">
+<span class="eyebrow">Export</span>
+<h2>エクスポート</h2>
+<p class="sub">分析結果を様々な形式で出力</p>
+<div class="grid">
+<div class="card"><span class="emoji">🌐</span><h3>HTML レポート</h3><p>静的 HTML で共有</p></div>
+<div class="card"><span class="emoji">⚡</span><h3>インタラクティブ HTML</h3><p>操作可能なツリー付き</p></div>
+<div class="card"><span class="emoji">📄</span><h3>Markdown</h3><p>ドキュメント向け</p></div>
+<div class="card"><span class="emoji">📋</span><h3>JSON</h3><p>プログラム連携用</p></div>
+<div class="card"><span class="emoji">🧜</span><h3>Mermaid</h3><p>依存関係図</p></div>
+<div class="card"><span class="emoji">🌱</span><h3>PlantUML</h3><p>クラス図</p></div>
+<div class="card"><span class="emoji">🔵</span><h3>DOT (Graphviz)</h3><p>グラフ描画</p></div>
+<div class="card"><span class="emoji">📊</span><h3>CSV</h3><p>警告レポート</p></div>
+</div>
+<div class="tip"><b>TIP</b>メニューバーの「プロジェクト → エクスポート」からすべての形式にアクセスできます。</div>
+</section>
+<section class="section" id="cli">
+<span class="eyebrow">CLI</span>
+<h2>コマンドライン</h2>
+<p class="sub">手元で自動チェックできるヘッドレス実行</p>
+<pre class="term"><span class="c"># JSON 形式で解析結果を出力</span>
+<span class="p">$</span> Canopy --analyze /path/to/project --format json
+
+<span class="c"># SARIF 形式</span>
+<span class="p">$</span> Canopy --analyze /path/to/project --format sarif
+
+<span class="c"># JSON Schema を表示</span>
+<span class="p">$</span> Canopy --format json-schema</pre>
+<div class="tip"><b>SETUP</b>CLI で解析するプロジェクトは、先に Canopy（GUI）で一度開いてください。アクセス権が保存され、以降は CLI から解析できるようになります。</div>
+<div class="tip"><b>PRE-COMMIT</b>pre-commit フックに組み込めば、F グレードのコードをコミット前に検出できます。</div>
+</section>
+</main>
+<footer><nav><a href="https://kizzz9.github.io/canopy-support/">サポート</a><a href="https://kizzz9.github.io/canopy-support/guide/">ユーザーガイド</a><a href="https://kizzz9.github.io/canopy-privacy-policy/">プライバシーポリシー</a><a href="https://kizzz9.github.io/canopy-support/#contact">お問い合わせ</a></nav><div>© 2026 Canopy. All rights reserved.</div><div class="more"><a href="https://kizzz9.github.io/?lang=ja">kizzz9 Apps</a></div></footer></body></html>
